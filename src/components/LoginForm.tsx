@@ -1,76 +1,103 @@
-import React, { useState } from 'react';
-import axios from 'axios';
-import { getApiUrl, API_CONFIG } from '../config/api';
+import React, { useState } from "react";
+import axios from "axios";
+import { getApiUrl, API_CONFIG } from "../config/api";
+import { useNavigate } from "react-router-dom";
 
-interface LoginFormProps {
-  onSuccess?: () => void;
+interface LoginResponseData {
+  message?: string;
+  data?: {
+    token?: string;
+  };
 }
 
-const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
+interface LoginFormProps {}
+
+const LoginForm: React.FC<LoginFormProps> = () => {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
-    email: '',
-    password: ''
+    username: "",
+    password: "",
   });
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    setError('');
+    setError("");
 
     try {
-      console.log('Login attempt:', formData);
-      
-      // API call to login endpoint
-      const response = await axios.post(getApiUrl(API_CONFIG.ENDPOINTS.LOGIN), {
-        email: formData.email,
-        password: formData.password
-      }, {
-        headers: {
-          'Content-Type': 'application/json'
-        }
-      });
+      console.log("Login attempt:", formData);
 
-      console.log('Login response:', response.data);
-      
-      // Check if login was successful
-      if (response.data && (response.data as any).message === 'Login successful') {
-        console.log('Login successful!');
-        
+      // API call to login endpoint
+      const response = await axios.post<LoginResponseData>(
+        getApiUrl(API_CONFIG.ENDPOINTS.LOGIN),
+        {
+          username: formData.username,
+          password: formData.password,
+        },
+        {
+          headers: {
+            "Content-Type": "application/json",
+          },
+          validateStatus: (status) => status >= 200 && status < 500,
+        }
+      );
+
+      console.log("Login response status:", response.status);
+      console.log("Login response data:", response.data);
+      console.log("Response headers:", response.headers);
+
+      // Check if login was successful (200 OK)
+      if (response.status === 200) {
+        console.log("Login successful!");
+
         // Store token if provided
-        if ((response.data as any).data && (response.data as any).data.token) {
-          localStorage.setItem('authToken', (response.data as any).data.token);
+        if (response.data?.data?.token) {
+          localStorage.setItem("authToken", response.data.data.token);
         }
-        
-        // On successful login
-        if (onSuccess) {
-          onSuccess();
-        }
+
+        // Redirect to main page
+        navigate("/main");
       } else {
-        // Handle unexpected response
-        setError('Login failed. Please check your credentials.');
+        // Handle non-200 responses
+        if (response.data?.message) {
+          setError(response.data.message);
+        } else {
+          setError(
+            `Login failed with status ${response.status}. Please try again.`
+          );
+        }
+
+        console.error("Login error details:", {
+          status: response.status,
+          data: response.data,
+          headers: response.headers,
+        });
       }
     } catch (err: any) {
-      console.error('Login error:', err);
-      
-      // Handle different error types
-      if (err.response?.data?.message) {
-        setError(err.response.data.message);
-      } else if (err.response?.status === 401) {
-        setError('Invalid email or password.');
-      } else if (err.response?.status === 400) {
-        setError('Please check your email and password.');
+      console.error("Login network error:", err);
+
+      if (err.response) {
+        // Server responded with non-2xx status
+        setError(
+          err.response.data?.message ||
+            `Server error: ${err.response.status} - ${err.response.statusText}`
+        );
+      } else if (err.request) {
+        // Request made but no response
+        setError("No response from server. Please check your connection.");
       } else {
-        setError('An error occurred during login. Please try again.');
+        // Other errors
+        setError("An unexpected error occurred. Please try again.");
       }
     } finally {
       setIsLoading(false);
@@ -80,15 +107,15 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
   return (
     <form onSubmit={handleSubmit} className="auth-form-content">
       <div className="form-group">
-        <label htmlFor="email">Email</label>
+        <label htmlFor="username">Username</label>
         <input
-          type="email"
-          id="email"
-          name="email"
-          value={formData.email}
+          type="text"
+          id="username"
+          name="username"
+          value={formData.username}
           onChange={handleChange}
           required
-          placeholder="example@email.com"
+          placeholder="Enter your username"
         />
       </div>
 
@@ -102,21 +129,20 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
           onChange={handleChange}
           required
           placeholder="••••••••"
+          autoComplete="current-password"
         />
       </div>
 
       {error && <div className="error-message">{error}</div>}
 
-      <button 
-        type="submit" 
-        className="auth-button"
-        disabled={isLoading}
-      >
-        {isLoading ? 'Logging in...' : 'Login'}
+      <button type="submit" className="auth-button" disabled={isLoading}>
+        {isLoading ? "Logging in..." : "Login"}
       </button>
 
       <div className="form-footer">
-        <a href="#" className="forgot-password">Forgot password?</a>
+        <a href="#" className="forgot-password">
+          Forgot password?
+        </a>
       </div>
     </form>
   );
